@@ -225,7 +225,9 @@ function drawChips() {
   $('supList').innerHTML = [...new Set(DATA.products.map(p => p.supplier).filter(Boolean))].sort().map(s => `<option value="${esc(s)}">`).join('');
 }
 
-function priceLine(p) { return fmt(p.price) + (isFood() ? ' / ' + esc(tUnit(p.unit)) : ''); }
+/* Prices are shown to managers and owners only. */
+function priceLine(p) { return t('cost') + ' ' + fmt(p.price) + (isFood() ? ' / ' + esc(tUnit(p.unit)) : ''); }
+function metaLine(p) { return [esc(p.supplier), isMgr() ? priceLine(p) : ''].filter(Boolean).join(' · '); }
 function render() {
   if (!DATA) return;
   const q = $('search').value.trim().toLowerCase(), f = $('filter').value;
@@ -239,7 +241,7 @@ function render() {
     const id = esc(p.id);
     html += `<div class="item ${p.q !== null ? 'done' : ''}" id="it-${id}">
       <div class="info"><div class="name">${esc(p.name)}</div>
-        <div class="meta">${esc(p.supplier)}${p.supplier ? ' · ' : ''}${priceLine(p)}</div>
+        <div class="meta">${metaLine(p)}</div>
         <div class="who" id="who-${id}">${whoLine(p)}</div>
         ${isMgr() ? `<button class="edit" onclick="openEdit('${id}')">${t('edit')}</button>` : ''}</div>
       <div class="qty">
@@ -259,7 +261,8 @@ function render() {
 function totals() {
   const ps = DATA.products, done = ps.filter(p => p.q !== null).length;
   const b = ps.reduce((s, p) => s + (p.q || 0), 0), v = ps.reduce((s, p) => s + (p.q || 0) * p.price, 0);
-  $('totLine').innerHTML = isFood() ? `<b>${fmt(v)}</b>` : `<b>${num(b)}</b> ${t('bottles')} · <b>${fmt(v)}</b>`;
+  const money = isMgr() ? `<b>${fmt(v)}</b>` : '';
+  $('totLine').innerHTML = isFood() ? (money || '&nbsp;') : `<b>${num(b)}</b> ${t('bottles')}` + (money ? ' · ' + money : '');
   $('counted').textContent = t('counted', { n: done, t: ps.length });
   $('prog').style.width = (ps.length ? done / ps.length * 100 : 0) + '%';
   $('nextBtn').classList.toggle('hidden', !ps.length || done === ps.length);
@@ -365,6 +368,8 @@ function openFinish() {
   $('fBottlesRow').classList.toggle('hidden', isFood());
   $('fBottles').textContent = num(s.b);
   $('fValue').textContent = fmt(s.v);
+  $('fValueRow').classList.toggle('hidden', !isMgr());
+  $('dlBtn').classList.toggle('hidden', !isMgr());
   $('fBy').textContent = ME.name;
   const todo = DATA.products.filter(p => p.q === null);
   $('fMissing').innerHTML = todo.length ? `<div class="missing"><p>${esc(t('notCountedList', { n: todo.length }))}</p>${todo.slice(0, 40).map(p =>

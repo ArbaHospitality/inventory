@@ -140,12 +140,12 @@
       <div class="stat"><span data-t="inventory"></span><b id="fInv"></b></div>
       <div class="stat"><span data-t="productsCounted"></span><b id="fCounted"></b></div>
       <div class="stat" id="fBottlesRow"><span data-t="totalBottles"></span><b id="fBottles"></b></div>
-      <div class="stat"><span data-t="totalValue"></span><b id="fValue"></b></div>
+      <div class="stat" id="fValueRow"><span data-t="totalValue"></span><b id="fValue"></b></div>
       <div class="stat"><span data-t="countedBy"></span><b id="fBy"></b></div>
     </div>
     <div id="fMissing"></div>
     <button class="btn full" id="sendBtn" onclick="send()" data-t="sendOffice"></button>
-    <button class="btn light full" onclick="downloadXlsx()" data-t="downloadExcel"></button>
+    <button class="btn light full" id="dlBtn" onclick="downloadXlsx()" data-t="downloadExcel"></button>
     <button class="btn light full" onclick="closeAll()" data-t="backCounting"></button>
   </div>
 </div>
