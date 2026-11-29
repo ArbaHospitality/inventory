@@ -315,10 +315,10 @@ function toggleStep() { STEP = STEP === 1 ? 0.1 : 1; store.set('inv.step', Strin
 function step(id, d) {
   d = d * STEP;
   const p = DATA.products.find(x => x.id === id);
-  if (p.q === null && d < 0) return;          // minus on an empty product does nothing
+  if (p.q === null && d < 0) return;          // minus on "not counted" does nothing
+  if (p.q === 0 && d < 0) return setQty(id, null);   // minus on 0 = back to "not counted"
   const q = Math.round(((p.q === null ? 0 : p.q) + d) * 100) / 100;
-  // going down to 0 with minus means "not counted" again; a real 0 is typed in the box
-  setQty(id, q <= 0 ? null : q);
+  setQty(id, Math.max(0, q));                  // 1 → minus → 0 = counted, none left
 }
 function typed(id, v) {
   v = String(v).replace(',', '.').trim();
