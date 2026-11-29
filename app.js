@@ -310,9 +310,10 @@ function toggleStep() { STEP = STEP === 1 ? 0.1 : 1; store.set('inv.step', Strin
 function step(id, d) {
   d = d * STEP;
   const p = DATA.products.find(x => x.id === id);
-  let q = (p.q === null ? 0 : p.q) + d;
-  if (p.q === null && d < 0) q = 0;
-  setQty(id, Math.max(0, Math.round(q * 100) / 100));
+  if (p.q === null && d < 0) return;          // minus on an empty product does nothing
+  const q = Math.round(((p.q === null ? 0 : p.q) + d) * 100) / 100;
+  // going down to 0 with minus means "not counted" again; a real 0 is typed in the box
+  setQty(id, q <= 0 ? null : q);
 }
 function typed(id, v) {
   v = String(v).replace(',', '.').trim();
