@@ -195,3 +195,5 @@ footer .tot b { color: var(--ink); font-size: 15px; }
 .pw-hint.s2 .pw-bar span { width: 65%; background: #d4ac0d; }
 .pw-hint.s3 .pw-bar span { width: 100%; background: #2e9e57; }
 .auth .pw-hint.s3 small { color: #b9f5c9; } .panel .pw-hint.s3 small { color: var(--ok); }
+
+.dup { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn); font-size: 13px; }

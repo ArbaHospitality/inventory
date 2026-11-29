@@ -190,6 +190,7 @@
     <div class="muted small" id="mEmail" dir="ltr"></div>
     <p class="muted small" id="mHint"></p>
     <div id="mNameWrap"><label data-t="name"></label><input id="mName" autocomplete="off"></div>
+    <label data-t="realName"></label><input id="mReal" autocomplete="off" oninput="checkDup()"><p class="dup hidden" id="mDup"></p><p class="muted small" data-t="realNameHint"></p>
     <label class="check"><input type="checkbox" id="mOwner" onchange="ownerToggle()"> <span data-t="ownerCheck"></span></label>
     <div id="mRoles"></div>
     <button class="btn full" id="mSave" onclick="saveMember()"></button>

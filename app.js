@@ -14,6 +14,8 @@ const store = {
 const locale = () => LANG === 'fr' ? 'fr-FR' : 'en-GB';
 const iso = s => '\u2066' + s + '\u2069';   // keeps numbers left-to-right inside Hebrew text
 const fmt = n => iso((Math.round(n * 100) / 100).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '\u00a0€');
+const plain = n => (Math.round(n * 100) / 100).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+const meta2 = invName => ((ME.inventories.find(i => i.name === invName) || {}).type) || invName;
 const num = n => iso((Math.round(n * 100) / 100).toLocaleString(locale()));
 let STATUS = 'ready';
 function setStatus(k) { STATUS = k; $('saveStatus').textContent = t(k); }
@@ -370,11 +372,18 @@ function openFinish() {
   open('finishSheet');
   loadXlsx().catch(() => {});   // get the Excel tool ready while the person reads
 }
+const SUPPLIER_COLOURS = ['DDEBF7', 'E2EFDA', 'FCE4D6', 'FFF2CC', 'EDE1F5', 'D9F2F0', 'F8DCE6', 'E7E6E6', 'FBE5C8', 'DCE6F1', 'EAF1DD', 'F2DCDB'];
+function supplierColour(s) {
+  const k = String(s || '').trim().toLowerCase();
+  if (!k) return 'FFFFFF';
+  let h = 0; for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
+  return SUPPLIER_COLOURS[h % SUPPLIER_COLOURS.length];
+}
 let xlsxLoading = null;
 function loadXlsx() {
   if (window.XLSX) return Promise.resolve();
   return xlsxLoading || (xlsxLoading = new Promise((ok, no) => {
-    const sc = document.createElement('script'); sc.src = 'xlsx.full.min.js';
+    const sc = document.createElement('script'); sc.src = 'xlsx.style.min.js';
     sc.onload = ok; sc.onerror = () => { xlsxLoading = null; no(new Error(t('noConn'))); };
     document.head.appendChild(sc);
   }));
@@ -400,10 +409,23 @@ async function buildXlsx(month) {
   const tr = last + 1;
   if (!food) ws[C.q + tr] = { t: 'n', f: 'SUM(' + C.q + '2:' + C.q + last + ')', v: Math.round(tb * 100) / 100 };
   ws[C.v + tr] = { t: 'n', f: 'SUM(' + C.v + '2:' + C.v + last + ')', v: Math.round(tv * 100) / 100, z: '#,##0.00' };
+  // colours: one light colour per supplier (the same supplier gets the same colour in every restaurant)
+  const cols = head.map((_, j) => XLSX.utils.encode_col(j));
+  const border = { top: { style: 'thin', color: { rgb: 'D9D9D9' } }, bottom: { style: 'thin', color: { rgb: 'D9D9D9' } } };
+  const cell = ref => (ws[ref] = ws[ref] || { t: 's', v: '' });
+  cols.forEach(c => { cell(c + '1').s = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '1E4D2B' } }, border: border }; });
+  ps.forEach((p, i) => {
+    const rgb = supplierColour(p.supplier);
+    cols.forEach(c => { const x = cell(c + (i + 2)); x.s = { fill: { fgColor: { rgb: rgb } }, border: border }; });
+  });
+  // totals: bold, bigger, highlighted
+  const tot = { font: { bold: true, sz: 14 }, fill: { fgColor: { rgb: 'FFE599' } }, border: { top: { style: 'medium', color: { rgb: '000000' } } } };
+  cols.forEach(c => { cell(c + tr).s = tot; });
   ws['!cols'] = [{ wch: 12 }, { wch: 18 }, { wch: 42 }].concat(food ? [{ wch: 8 }] : []).concat([{ wch: 8 }, { wch: 10 }, { wch: 12 }]);
+  ws['!rows'] = []; ws['!rows'][tr - 1] = { hpt: 24 };
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
-  return { name: DATA.name + ' Inventory - ' + month + '.xlsx', b64: XLSX.write(wb, { bookType: 'xlsx', type: 'base64' }) };
+  return { name: DATA.name + ' Inventory - ' + month + '.xlsx', b64: XLSX.write(wb, { bookType: 'xlsx', type: 'base64', cellStyles: true }) };
 }
 async function downloadXlsx() {
   if (!allSaved()) return toast(t('stillSaving'));
@@ -468,8 +490,13 @@ async function saveEdit() {
   if (!allSaved()) return toast(t('stillSaving'));
   const b = $('eSave'); b.disabled = true;
   try {
-    showInventory(await api(EDIT_ID ? 'updateProduct' : 'addProduct', { inv: CUR, product: p }), true);
+    const d = await api(EDIT_ID ? 'updateProduct' : 'addProduct', { inv: CUR, product: p });
+    showInventory(d, true);
     closeAll(); drawChips(); render(); toast(EDIT_ID ? t('saved') : t('productAdded'));
+    if (d.priceWarnings && d.priceWarnings.length) {
+      alert(t('priceDiff', { name: p.name, price: plain(p.price) }) + '\n\n' +
+        d.priceWarnings.map(w => '• ' + w.restaurant + ' (' + tType(meta2(w.inv)) + '): ' + plain(w.price)).join('\n'));
+    }
   } catch (e) { toast(e.message, 4000); } finally { b.disabled = false; }
 }
 async function removeProduct() {
@@ -508,7 +535,8 @@ function memberBtn(u) {
   const tag = u.status === 'Blocked' ? ` <span class="tag red">${t('blocked')}</span>` : '';
   const sub = u.status === 'Pending' ? `<span dir="ltr">${esc(u.email)}</span> · ${esc(t('asked', { when: when(u.created) }))}`
                                       : esc(roleSummary(u)) + (u.hasPassword ? '' : ' · ' + t('noPwYet'));
-  return `<button class="member" onclick="openMember(${i})"><span><b>${esc(u.name)}${tag}</b><small>${sub}</small></span><span>›</span></button>`;
+  const nm = u.realName ? esc(u.realName) + ` <small style="display:inline">(${esc(u.name)})</small>` : esc(u.name);
+  return `<button class="member" onclick="openMember(${i})"><span><b>${nm}${tag}</b><small>${sub}</small></span><span>›</span></button>`;
 }
 function drawTeam() {
   const pend = TEAM.filter(u => u.status === 'Pending'), rest = TEAM.filter(u => u.status !== 'Pending');
@@ -520,7 +548,7 @@ function openMember(i) {
   MEMBER = JSON.parse(JSON.stringify(TEAM[i]));
   const pend = MEMBER.status === 'Pending', mine = MEMBER.email === ME.email;
   $('mTitle').textContent = pend ? t('approveQ', { name: MEMBER.name }) : MEMBER.name;
-  $('mName').value = MEMBER.name; $('mEmail').textContent = MEMBER.email; $('mOwner').checked = MEMBER.owner;
+  $('mName').value = MEMBER.name; $('mReal').value = MEMBER.realName || ''; $('mEmail').textContent = MEMBER.email; $('mOwner').checked = MEMBER.owner;
   $('mNameWrap').classList.toggle('hidden', pend);
   $('mHint').textContent = pend ? t('approveHint', { name: MEMBER.name }) : '';
   $('mSave').textContent = pend ? t('approve') : t('save');
@@ -530,7 +558,14 @@ function openMember(i) {
   $('mBlock').classList.toggle('hidden', pend || mine);
   $('mReset').textContent = MEMBER.hasPassword ? t('emailReset') : t('emailSet');
   $('mReset').classList.toggle('hidden', pend || MEMBER.status === 'Blocked');
-  drawRoles(); open('memberSheet');
+  drawRoles(); checkDup(); open('memberSheet');
+}
+/** Two people with the same first name: suggest adding the first letter of the last name ("Eden W."). */
+function checkDup() {
+  const v = $('mReal').value.trim().toLowerCase();
+  const twin = v && TEAM.find(u => u.email !== MEMBER.email && (u.realName || u.name).trim().toLowerCase() === v);
+  $('mDup').textContent = twin ? t('dupName', { name: $('mReal').value.trim() }) : '';
+  $('mDup').classList.toggle('hidden', !twin);
 }
 function drawRoles() {
   const opts = [['', t('none')], ['count', t('count')], ['manager', t('manager')]];
@@ -547,12 +582,12 @@ async function saveMember() {
   const b = $('mSave'); b.disabled = true;
   try {
     if (MEMBER.status === 'Pending') {
-      TEAM = await api('approveUser', { email: MEMBER.email, roles: MEMBER.roles, owner: MEMBER.owner });
+      TEAM = await api('approveUser', { email: MEMBER.email, roles: MEMBER.roles, owner: MEMBER.owner, realName: $('mReal').value.trim() });
       toast(t('approvedToast', { name: MEMBER.name }), 3500);
     } else {
       MEMBER.name = $('mName').value.trim();
       if (!MEMBER.name) { b.disabled = false; return toast(t('errNameEmail')); }
-      TEAM = await api('saveUser', { user: { email: MEMBER.email, name: MEMBER.name, owner: MEMBER.owner, roles: MEMBER.roles } });
+      TEAM = await api('saveUser', { user: { email: MEMBER.email, name: MEMBER.name, realName: $('mReal').value.trim(), owner: MEMBER.owner, roles: MEMBER.roles } });
       if (MEMBER.email === ME.email) ME = await api('me');
       toast(t('saved'));
     }
