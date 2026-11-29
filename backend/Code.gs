@@ -40,7 +40,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 // Users tab: columns are found by their header, so their order does not matter.
 // There is one access column per inventory (named like the inventory); missing ones are added.
-const UH = { name: 'Name', email: 'Email', status: 'Status', owner: 'Owner', hash: 'Password (hashed)',
+const UH = { name: 'Name', real: 'Real name', email: 'Email', status: 'Status', owner: 'Owner', hash: 'Password (hashed)',
              resetHash: 'Reset (hashed)', resetExp: 'Reset expires', created: 'Created', approvedBy: 'Approved by' };
 
 /* ---------------- entry points ---------------- */
@@ -86,7 +86,7 @@ function route_(r) {
     case 'resetCounts':    need_(user, r.inv, 'manager'); return resetCounts_(user, r.inv);
     case 'listUsers':      owner_(user); return listUsers_();
     case 'saveUser':       owner_(user); return saveUser_(user, r.user);
-    case 'approveUser':    owner_(user); return approveUser_(user, r.email, r.roles, r.owner);
+    case 'approveUser':    owner_(user); return approveUser_(user, r.email, r.roles, r.owner, r.realName);
     case 'setBlocked':     owner_(user); return setBlocked_(user, r.email, !!r.blocked);
     case 'removeUser':     owner_(user); return removeUser_(user, r.email);
     case 'sendReset':      owner_(user); return sendReset_(user, r.email);
@@ -265,7 +265,7 @@ function readUsersFromSheet_() {
     const roles = {};
     allInventories_().forEach(inv => { roles[inv.key] = normRole_(get(r, inv.name)); });
     return {
-      row: i + 2, name: String(get(r, UH.name)).trim(), email: cleanEmail_(get(r, UH.email)),
+      row: i + 2, name: String(get(r, UH.name)).trim(), realName: String(get(r, UH.real) || '').trim(), email: cleanEmail_(get(r, UH.email)),
       status: String(get(r, UH.status)).trim() || 'Pending',
       owner: /^(yes|y|true|1|owner)$/i.test(String(get(r, UH.owner)).trim()), roles: roles,
       hash: String(get(r, UH.hash) || ''), resetHash: String(get(r, UH.resetHash) || ''),
@@ -281,6 +281,8 @@ function normRole_(v) {
   if (v.startsWith('count')) return 'count';
   return '';
 }
+/** The name shown in "Counted by", "Sent by", History and the Activity log: the real name an owner typed, else the nickname. */
+function display_(user) { return user.realName || user.name; }
 function roleOf_(user, key) { return user.owner ? 'manager' : (user.roles[key] || ''); }
 function roleLabel_(r) { return r === 'manager' ? 'Manager' : r === 'count' ? 'Count' : ''; }
 /** Row of a user in the Sheet right now (never from the cache). */
@@ -478,7 +480,7 @@ function resetPassword_(email, token, password) {
 /* ---------------- team (owners) ---------------- */
 
 function listUsers_() {
-  return readUsers_().map(u => ({ name: u.name, email: u.email, status: u.status, owner: u.owner, roles: u.roles,
+  return readUsers_().map(u => ({ name: u.name, realName: u.realName, email: u.email, status: u.status, owner: u.owner, roles: u.roles,
     created: u.created, approvedBy: u.approvedBy, hasPassword: !!u.hash }));
 }
 function accessText_(owner, roles) {
@@ -486,14 +488,15 @@ function accessText_(owner, roles) {
 }
 function activeOwners_(users) { return users.filter(x => x.owner && x.status === 'Active'); }
 
-function approveUser_(me, email, roles, owner) {
+function approveUser_(me, email, roles, owner, realName) {
   return withLock_(() => {
     const u = findUser_(email, true);
     if (!u) throw new Error('Team member not found.');
     if (u.status !== 'Pending') throw new Error('This account is not waiting for approval.');
     const rc = rolesCells_(roles);
     if (!owner && !Object.keys(rc).some(k => rc[k])) throw new Error('Choose at least one inventory before approving.');
-    setUser_(u.email, Object.assign({ [UH.status]: 'Active', [UH.owner]: owner ? 'Yes' : 'No', [UH.approvedBy]: safe_(me.name) }, rc));
+    setUser_(u.email, Object.assign({ [UH.status]: 'Active', [UH.owner]: owner ? 'Yes' : 'No', [UH.approvedBy]: safe_(display_(me)),
+      [UH.real]: safe_(String(realName || '').trim().slice(0, 60)) }, rc));
     const r = {}; allInventories_().forEach(i => { r[i.key] = normRole_((roles || {})[i.key]); });
     log_(me, '', 'Approved team member', u.name, accessText_(!!owner, r));
     MailApp.sendEmail(u.email, 'Inventory app: your account is approved',
@@ -512,7 +515,8 @@ function saveUser_(me, x) {
     if (!name) throw new Error('Please enter a name.');
     const owner = !!x.owner;
     if (u.owner && !owner && activeOwners_(users).length === 1 && u.status === 'Active') throw new Error('There must always be at least one owner.');
-    setUser_(u.email, Object.assign({ [UH.name]: safe_(name), [UH.owner]: owner ? 'Yes' : 'No' }, rolesCells_(x.roles)));
+    const real = String(x.realName || '').trim().slice(0, 60);
+    setUser_(u.email, Object.assign({ [UH.name]: safe_(name), [UH.real]: safe_(real), [UH.owner]: owner ? 'Yes' : 'No' }, rolesCells_(x.roles)));
     const r = {}; allInventories_().forEach(i => { r[i.key] = normRole_((x.roles || {})[i.key]); });
     log_(me, '', 'Edited team member', name, accessText_(owner, r) + (u.name !== name ? ' (was ' + u.name + ')' : ''));
     return listUsers_();
@@ -564,7 +568,7 @@ function sendReset_(me, email) {
 // Activity tab: Date | Time | Person | Inventory | Action | Product | Details
 function log_(user, invName, action, product, details) {
   const t = now_().split(' ');
-  sheet_(ACTIVITY).appendRow([t[0], t[1], safe_(user.name), invName || '', action, safe_(product), safe_(details)]);
+  sheet_(ACTIVITY).appendRow([t[0], t[1], safe_(user.realName ? user.realName + ' (' + user.name + ')' : user.name), invName || '', action, safe_(product), safe_(details)]);
 }
 
 /* ---------------- products & counts ---------------- */
@@ -616,10 +620,10 @@ function saveCount_(user, key, id, q) {
     const cur = sh.getRange(row, 1, 1, 5).getValues()[0];
     const at = now_();
     sh.getRange(row, 5).setValue(v);
-    sh.getRange(row, 8, 1, 2).setValues([v === '' ? ['', ''] : [safe_(user.name), at]]);
+    sh.getRange(row, 8, 1, 2).setValues([v === '' ? ['', ''] : [safe_(display_(user)), at]]);
     const before = cur[4] === '' ? '–' : String(cur[4]);
     log_(user, inv.name, v === '' ? 'Cleared count' : 'Counted', String(cur[3]), before + ' → ' + (v === '' ? '–' : String(v)));
-    return { by: v === '' ? '' : user.name, at: v === '' ? '' : at };
+    return { by: v === '' ? '' : display_(user), at: v === '' ? '' : at };
   });
 }
 
@@ -635,6 +639,21 @@ function cleanProduct_(p, inv) {
     if (UNITS.indexOf(unit) < 0) throw new Error('Choose a unit.');
   }
   return { name: name, category: category, supplier: String(p.supplier || '').trim().slice(0, 60), price: price, unit: unit };
+}
+
+/** Same product name in another restaurant with a different price: [{ inv, restaurant, price, unit }]. */
+function normName_(s) {
+  return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function priceCheck_(inv, name, price, unit) {
+  const n = normName_(name), out = [];
+  inventories_().filter(i => i.restaurant !== inv.restaurant && isFood_(i) === isFood_(inv)).forEach(other => {
+    let ps = [];
+    try { ps = readProducts_(other); } catch (e) { return; }
+    ps.filter(x => normName_(x.name) === n && (!isFood_(inv) || x.unit === unit) && Math.abs(x.price - price) > 0.005)
+      .forEach(x => out.push({ inv: other.name, restaurant: other.restaurant, price: x.price, unit: x.unit }));
+  });
+  return out;
 }
 
 function addProduct_(user, key, p) {
@@ -662,7 +681,7 @@ function addProduct_(user, key, p) {
     sh.getRange(after + 1, 1, 1, 6).setValues([[id, safe_(c.category), safe_(c.supplier), safe_(c.name), '', c.price]]);
     sh.getRange(after + 1, 8, 1, 3).setValues([['', '', c.unit]]);
     log_(user, inv.name, 'Added product', c.name, [c.category, c.supplier, c.price.toFixed(2) + ' €' + (c.unit ? ' / ' + c.unit : '')].filter(Boolean).join(' · '));
-    return getInventory_(key);
+    return Object.assign(getInventory_(key), { priceWarnings: priceCheck_(inv, c.name, c.price, c.unit) });
   });
 }
 
@@ -683,7 +702,7 @@ function updateProduct_(user, key, p) {
     if (Number(old[5]) !== c.price) changes.push('price: ' + Number(old[5]).toFixed(2) + ' → ' + c.price.toFixed(2) + ' €');
     if (c.unit && String(old[9]) !== c.unit) changes.push('unit: ' + (old[9] || '–') + ' → ' + c.unit);
     if (changes.length) log_(user, inv.name, 'Edited product', c.name, changes.join('; '));
-    return getInventory_(key);
+    return Object.assign(getInventory_(key), { priceWarnings: priceCheck_(inv, c.name, c.price, c.unit) });
   });
 }
 
@@ -734,13 +753,15 @@ function send_(user, key, month, xlsxBase64) {
   const products = readProducts_(inv);
   const food = isFood_(inv);
   const missing = products.filter(p => p.q === null).length;
+  const counters = products.map(p => p.by).filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).sort();
   const bottles = products.reduce((s, p) => s + (p.q || 0), 0);
   const value = products.reduce((s, p) => s + (p.q || 0) * p.price, 0);
   const body =
     'Hello,\n\nPlease find attached the ' + inv.name + ' inventory for ' + month + '.\n\n' +
     (food ? 'Products counted: ' + (products.length - missing) + ' / ' + products.length + '\n' : 'Total bottles: ' + round2_(bottles) + '\n') +
     'Total value (H.T): ' + round2_(value).toFixed(2) + ' EUR\n' +
-    'Sent by: ' + user.name + '\n' +
+    'Counted by: ' + (counters.length ? counters.join(', ') : '–') + '\n' +
+    'Sent by: ' + display_(user) + '\n' +
     (missing ? 'Not counted: ' + missing + ' products (sent as 0)\n' : '') +
     '\nSent from the inventory app.';
 
@@ -750,7 +771,7 @@ function send_(user, key, month, xlsxBase64) {
   MailApp.sendEmail(to, inv.name + ' Inventory - ' + month, body, opts);
 
   const now = now_();
-  const hist = products.map(p => [inv.name, month, now, safe_(user.name), p.id, safe_(p.category), safe_(p.supplier), safe_(p.name),
+  const hist = products.map(p => [inv.name, month, now, safe_(display_(user)), p.id, safe_(p.category), safe_(p.supplier), safe_(p.name),
     p.q === null ? 0 : p.q, p.price, round2_((p.q || 0) * p.price), p.unit]);
   const hs = sheet_(HISTORY);
   if (hist.length) hs.getRange(hs.getLastRow() + 1, 1, hist.length, hist[0].length).setValues(hist);
