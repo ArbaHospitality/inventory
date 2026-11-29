@@ -303,6 +303,7 @@ function setQty(id, q) {
   const inp = $('q-' + id), it = $('it-' + id);
   if (inp) { inp.value = q === null ? '' : q; inp.classList.toggle('empty', q === null); }
   if (it) it.classList.toggle('done', q !== null);
+  if (q === null) { p.by = ''; p.at = ''; const w = $('who-' + id); if (w) w.innerHTML = ''; }
   totals();
   clearTimeout(pending[id]);
   setStatus('saving');
@@ -646,7 +647,16 @@ function pwHint(input) {
 document.addEventListener('visibilitychange', () => {   // back to the app: pick up counts made on other phones
   if (document.visibilityState === 'visible' && DATA && allSaved() && !document.querySelector('.sheet.open')) refresh(false);
 });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+/* Updates: when a new version of the app is published, reload into it as soon as nothing is being saved. */
+let SWREG = null, reloadWanted = false;
+function reloadIfIdle() { if (reloadWanted && allSaved() && !document.querySelector('.sheet.open')) location.reload(); }
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const hadVersion = !!navigator.serviceWorker.controller;   // not on the very first visit
+  navigator.serviceWorker.register('sw.js').then(r => { SWREG = r; }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadVersion) { reloadWanted = true; reloadIfIdle(); } });
+  setInterval(reloadIfIdle, 3000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SWREG) SWREG.update().catch(() => {}); });
+}
 
 (async function start() {
   LANG = store.get('inv.lang');
