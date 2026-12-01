@@ -78,7 +78,7 @@ input, select { font-size: 16px; padding: 10px 11px; border: 1px solid var(--fie
 main { padding: 4px 12px calc(150px + var(--bottom)); }
 h2 { font-size: 14px; letter-spacing: .02em; color: var(--muted); margin: 16px 2px 6px; }
 .item { background: var(--card); border-radius: 14px; padding: 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px;
-  border-inline-start: 4px solid transparent; box-shadow: 0 1px 0 rgba(0,0,0,.04); scroll-margin-top: 190px; }
+  border-inline-start: 4px solid transparent; box-shadow: 0 1px 0 rgba(0,0,0,.04); scroll-margin-top: 220px; }
 .item.done { border-inline-start-color: var(--ok); }
 .item.flash { animation: flash 1.2s ease-out; }
 @keyframes flash { 0% { box-shadow: 0 0 0 3px var(--warn); } 100% { box-shadow: 0 0 0 0 transparent; } }
@@ -197,3 +197,6 @@ footer .tot b { color: var(--ink); font-size: 15px; }
 .auth .pw-hint.s3 small { color: #b9f5c9; } .panel .pw-hint.s3 small { color: var(--ok); }
 
 .dup { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn); font-size: 13px; }
+.chipmode { display: inline-flex; margin-top: 8px; border: 1px solid var(--field-line); border-radius: 9px; overflow: hidden; }
+.chipmode button { border: 0; background: var(--field); color: var(--ink); padding: 6px 14px; font-size: 13px; }
+.chipmode button.on { background: var(--brand); color: #fff; font-weight: 600; }

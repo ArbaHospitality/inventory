@@ -1,6 +1,6 @@
 /* Inventory app – phone front end. Talks to the Apps Script API in config.js. Texts are in i18n.js. */
 
-let TOKEN = '', ME = null, CUR = null, DATA = null, CAT = 'ALL', EDIT_ID = null;
+let TOKEN = '', ME = null, CUR = null, DATA = null, CAT = 'ALL', SUP = 'ALL', EDIT_ID = null;
 let TEAM = [], MEMBER = null, RESET = null;
 const pending = {};
 const LOCALQ = {};   // counts typed on this phone that the server has not confirmed yet
@@ -150,7 +150,7 @@ function showInventory(d, fromServer) {
     d.products.forEach(p => { const el = $('q-' + p.id); if (el && el !== document.activeElement) { el.value = p.q === null ? '' : p.q; el.classList.toggle('empty', p.q === null); } });
     totals();
   } else {
-    if (!same) { CAT = 'ALL'; $('search').value = ''; }
+    if (!same) { CAT = 'ALL'; SUP = 'ALL'; $('search').value = ''; }
     drawChips(); render();
     if (same) window.scrollTo(0, scroll);
   }
@@ -217,10 +217,16 @@ async function switchInv(key) {
   try { await loadInventory(); } catch (e) { toast(e.message, 4000); }
 }
 
+/* The chips row filters by category or by supplier (switch above it). */
+let CHIPMODE = store.get('inv.chips') === 'sup' ? 'sup' : 'cat';
+function setChipMode(m) { CHIPMODE = m; store.set('inv.chips', m); drawChips(); render(); }
+function suppliers() { return [...new Set(DATA.products.map(p => p.supplier).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'fr', { sensitivity: 'base' })); }
 function drawChips() {
-  const cats = ['ALL'].concat(DATA.categories);
-  $('chips').innerHTML = cats.map(c => `<button class="chip ${c === CAT ? 'on' : ''}" data-c="${esc(c)}">${c === 'ALL' ? t('all') : esc(c)}</button>`).join('');
-  $('chips').onclick = e => { const c = e.target.dataset && e.target.dataset.c; if (c) { CAT = c; drawChips(); render(); } };
+  document.querySelectorAll('#chipMode button').forEach(b => b.classList.toggle('on', b.dataset.m === CHIPMODE));
+  if (CHIPMODE === 'sup' && SUP !== 'ALL' && !DATA.products.some(p => p.supplier === SUP)) SUP = 'ALL';
+  const list = ['ALL'].concat(CHIPMODE === 'sup' ? suppliers() : DATA.categories), cur = CHIPMODE === 'sup' ? SUP : CAT;
+  $('chips').innerHTML = list.map(c => `<button class="chip ${c === cur ? 'on' : ''}" data-c="${esc(c)}">${c === 'ALL' ? t('all') : esc(c)}</button>`).join('');
+  $('chips').onclick = e => { const c = e.target.dataset && e.target.dataset.c; if (c) { if (CHIPMODE === 'sup') SUP = c; else CAT = c; drawChips(); render(); } };
   $('eCat').innerHTML = DATA.categories.map(c => `<option>${esc(c)}</option>`).join('');
   $('supList').innerHTML = [...new Set(DATA.products.map(p => p.supplier).filter(Boolean))].sort().map(s => `<option value="${esc(s)}">`).join('');
 }
@@ -233,7 +239,8 @@ function render() {
   const q = $('search').value.trim().toLowerCase(), f = $('filter').value;
   let html = '', last = null;
   DATA.products.forEach(p => {
-    if (CAT !== 'ALL' && p.category !== CAT) return;
+    if (CHIPMODE === 'cat' && CAT !== 'ALL' && p.category !== CAT) return;
+    if (CHIPMODE === 'sup' && SUP !== 'ALL' && p.supplier !== SUP) return;
     if (q && !(p.name + ' ' + p.supplier).toLowerCase().includes(q)) return;
     if (f === 'todo' && p.q !== null) return;
     if (f === 'done' && p.q === null) return;
@@ -273,8 +280,8 @@ function totals() {
 function nextUncounted(fromId) {
   const todo = DATA.products.filter(p => p.q === null);
   if (!todo.length) return toast(t('allCounted'));
-  if ($('filter').value === 'done' || CAT !== 'ALL' || $('search').value) {
-    if (!document.getElementById('it-' + todo[0].id)) { $('filter').value = 'all'; $('search').value = ''; CAT = 'ALL'; drawChips(); render(); }
+  if ($('filter').value === 'done' || CAT !== 'ALL' || SUP !== 'ALL' || $('search').value) {
+    if (!document.getElementById('it-' + todo[0].id)) { $('filter').value = 'all'; $('search').value = ''; CAT = 'ALL'; SUP = 'ALL'; drawChips(); render(); }
   }
   let target = null;
   if (!fromId) {
@@ -479,7 +486,7 @@ function drawPriceLabel() { $('ePriceLbl').textContent = isFood() ? t('pricePer'
 function openEdit(id) {
   EDIT_ID = id;
   const p = id ? DATA.products.find(x => x.id === id)
-               : { name: '', category: CAT !== 'ALL' ? CAT : DATA.categories[0], supplier: '', price: '', unit: isFood() ? 'kg' : '' };
+               : { name: '', category: (CHIPMODE === 'cat' && CAT !== 'ALL') ? CAT : DATA.categories[0], supplier: (CHIPMODE === 'sup' && SUP !== 'ALL') ? SUP : '', price: '', unit: isFood() ? 'kg' : '' };
   $('editTitle').textContent = id ? t('editProduct') : t('addProductTo', { inv: DATA.name });
   $('eName').value = p.name; $('eCat').value = p.category; $('eSup').value = p.supplier; $('ePrice').value = p.price;
   $('eUnitWrap').classList.toggle('hidden', !isFood());
