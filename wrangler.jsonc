@@ -1,0 +1,10 @@
+// Cloudflare (Workers static assets) settings for the inventory app.
+// The app is plain files: nothing is built, they are served as they are.
+{
+  "name": "inventory",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./",
+    "not_found_handling": "none"
+  }
+}

@@ -1,0 +1,7 @@
+# Not part of the app: kept in the repository only
+backend
+README.md
+wrangler.jsonc
+.assetsignore
+.nojekyll
+.git
