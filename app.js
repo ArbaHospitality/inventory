@@ -657,7 +657,7 @@ document.addEventListener('visibilitychange', () => {   // back to the app: pick
 /* Updates: when a new version of the app is published, reload into it as soon as nothing is being saved. */
 let SWREG = null, reloadWanted = false;
 function reloadIfIdle() { if (reloadWanted && allSaved() && !document.querySelector('.sheet.open')) location.reload(); }
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !/github\.io$/.test(location.hostname)) {
   const hadVersion = !!navigator.serviceWorker.controller;   // not on the very first visit
   navigator.serviceWorker.register('sw.js').then(r => { SWREG = r; }).catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadVersion) { reloadWanted = true; reloadIfIdle(); } });
@@ -665,7 +665,25 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SWREG) SWREG.update().catch(() => {}); });
 }
 
+/* The app moved from GitHub (github.io) to Cloudflare. On the old address: show where to go, and remove the old copy. */
+const NEW_HOME = 'https://inventory.long-fog-4007.workers.dev/';
+function movedAway() {
+  if (!/github\.io$/.test(location.hostname)) return false;
+  try { localStorage.clear(); } catch (e) {}
+  if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
+  if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {});
+  const q = location.search || '';   // keeps a password-reset link working
+  document.body.innerHTML = `<section class="screen" id="moved" style="min-height:100vh;background:#1e4d2b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 24px;gap:14px;font-family:inherit">
+    <span class="mark mark-arba" style="width:56px;height:80px;color:#f3ead8"></span>
+    <h1 style="margin:0;font-size:24px">L'app a déménagé · The app has moved</h1>
+    <p style="margin:0;opacity:.85;max-width:320px;line-height:1.45">Ouvrez la nouvelle adresse, connectez-vous (même e-mail, même mot de passe), puis ajoutez-la à l'écran d'accueil. Vous pouvez supprimer l'ancienne icône.<br><br>Open the new address, log in (same email and password), then add it to your home screen. You can delete the old icon.</p>
+    <a href="${NEW_HOME + q}" style="background:#fff;color:#1e4d2b;padding:14px 22px;border-radius:12px;font-weight:700;text-decoration:none;font-size:16px">Ouvrir la nouvelle app · Open the new app</a>
+    <small style="opacity:.7;word-break:break-all">${NEW_HOME}</small></section>`;
+  return true;
+}
+
 (async function start() {
+  if (movedAway()) return;
   LANG = store.get('inv.lang');
   if (!LANGS[LANG]) LANG = detectLang();   // Hebrew was removed: those phones go back to the default
   applyTexts(); drawLangPickers(); drawStep();
